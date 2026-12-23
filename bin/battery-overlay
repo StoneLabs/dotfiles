@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Blink a red "LOW BATTERY" overlay over every output when the battery is low.
+
+Uses the wlr-layer-shell "overlay" layer, so it draws above all windows
+(fullscreen included) and above bars, while passing all input through.
+
+  battery-overlay          run normally
+  battery-overlay --test   pretend the battery is at 5% and discharging
+"""
+import glob
+import sys
+from ctypes import CDLL
+
+# gtk4-layer-shell must be loaded before libwayland-client, i.e. before GTK.
+CDLL("libgtk4-layer-shell.so")
+
+import cairo
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gtk4LayerShell as LayerShell
+
+THRESHOLD = 8       # show when capacity < this (percent)
+POLL_SECONDS = 15
+BLINK_MS = 600
+TEXT = "LOW BATTERY"
+TEST = "--test" in sys.argv
+
+CSS = "window.battery-overlay { background-color: transparent; }"
+
+
+def read_battery():
+    if TEST:
+        return 5, "Discharging"
+    for bat in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        try:
+            with open(f"{bat}/capacity") as f:
+                capacity = int(f.read())
+            with open(f"{bat}/status") as f:
+                status = f.read().strip()
+        except (OSError, ValueError):
+            continue
+        return capacity, status
+    return None, None
+
+
+def draw_warning(cr, width, height, lit):
+    """Two-frame "access denied" style: dark box with red outline on a clear screen,
+    then solid red box over a full-screen red tint."""
+    s = min(width, height) / 1080
+    cx, cy = width / 2, height / 2
+
+    # Full-screen red tint, lit frame only.
+    if lit:
+        cr.set_source_rgba(0.55, 0.02, 0.0, 0.55)
+        cr.paint()
+
+    # Box.
+    bw, bh = 566 * s, 200 * s
+    bx, by = cx - bw / 2, cy - bh / 2
+    border = 4 * s
+    cr.rectangle(bx, by, bw, bh)
+    cr.set_source_rgb(*((0.87, 0.05, 0.0) if lit else (0.0, 0.0, 0.0)))
+    cr.fill()
+    cr.rectangle(bx + border / 2, by + border / 2, bw - border, bh - border)
+    cr.set_line_width(border)
+    cr.set_source_rgb(*((0.95, 0.12, 0.08) if lit else (1.0, 0.0, 0.0)))
+    cr.stroke()
+
+    # Text, centred on its ink extents.
+    cr.select_font_face("Arial", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    cr.set_font_size(60 * s)
+    ext = cr.text_extents(TEXT)
+    tx = cx - ext.width / 2 - ext.x_bearing
+    ty = cy - ext.height / 2 - ext.y_bearing
+    if lit:
+        # Soft drop shadow: a few faint offset copies.
+        cr.set_source_rgba(0, 0, 0, 0.12)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                cr.move_to(tx + (3 + dx * 1.5) * s, ty + (3 + dy * 1.5) * s)
+                cr.show_text(TEXT)
+        cr.set_source_rgb(0.90, 0.0, 0.0)
+    else:
+        cr.set_source_rgb(1.0, 0.0, 0.0)
+    cr.move_to(tx, ty)
+    cr.show_text(TEXT)
+
+
+class BatteryOverlay(Gtk.Application):
+    def __init__(self):
+        # Separate id in test mode so it doesn't just poke the running service.
+        super().__init__(application_id="local.battery-overlay" + (".test" if TEST else ""))
+        self.windows = []
+        self.active = False
+        self.lit = False
+        self.blink_id = 0
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()  # keep running while no window is visible
+        display = Gdk.Display.get_default()
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        display.get_monitors().connect("items-changed", lambda *_: self.build_windows())
+        self.build_windows()
+        self.check()
+        GLib.timeout_add_seconds(POLL_SECONDS, self.check)
+
+    def do_activate(self):
+        pass  # everything is set up once, in do_startup
+
+    def build_windows(self):
+        for win in self.windows:
+            win.destroy()
+        self.windows = [self.make_window(m) for m in Gdk.Display.get_default().get_monitors()]
+        if self.active:
+            for win in self.windows:
+                win.present()
+
+    def make_window(self, monitor):
+        win = Gtk.Window(application=self, decorated=False)
+        win.add_css_class("battery-overlay")
+        area = Gtk.DrawingArea()
+        area.set_draw_func(lambda _area, cr, w, h: draw_warning(cr, w, h, self.lit))
+        win.set_child(area)
+
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, "battery-overlay")
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_monitor(win, monitor)
+        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM,
+                     LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(win, edge, True)
+        LayerShell.set_exclusive_zone(win, -1)  # ignore bars' reserved space, cover them too
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
+
+        # Empty input region: clicks, scrolling, etc. go straight through.
+        win.connect("realize", lambda w: w.get_surface().set_input_region(cairo.Region()))
+        return win
+
+    def check(self):
+        capacity, status = read_battery()
+        low = capacity is not None and capacity < THRESHOLD and status == "Discharging"
+        if low and not self.active:
+            self.active = True
+            for win in self.windows:
+                win.present()
+            self.blink_id = GLib.timeout_add(BLINK_MS, self.blink)
+        elif not low and self.active:
+            self.active = False
+            GLib.source_remove(self.blink_id)
+            self.lit = False
+            for win in self.windows:
+                win.set_visible(False)
+        return GLib.SOURCE_CONTINUE
+
+    def blink(self):
+        self.lit = not self.lit
+        for win in self.windows:
+            win.get_child().queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+
+if __name__ == "__main__":
+    BatteryOverlay().run([])

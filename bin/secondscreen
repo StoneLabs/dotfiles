@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# secondscreen on|off|status
+# Virtual sway output streamed over Tailscale with wayvnc.
+# Optional: SECONDSCREEN_RES=2560x1600 secondscreen on
+set -euo pipefail
+
+RES="${SECONDSCREEN_RES:-1920x1200}"
+PORT="${SECONDSCREEN_PORT:-5900}"
+# neatvnc 1.0.3/1.0.4 crash on the macOS login with nettle 4; fixed upstream after 1.0.4.
+# Once a newer neatvnc is installed, delete this folder and the script skips it.
+FIX="$HOME/.local/lib/secondscreen/neatvnc-login-fix.so"
+RUN="${XDG_RUNTIME_DIR:?}/secondscreen"                       # cleared on logout
+
+die() { echo "secondscreen: $*" >&2; exit 1; }
+outputs() { swaymsg -r -t get_outputs | jq -r '.[].name' | sort; }
+
+wayvnc_pid() {
+    local pid
+    pid=$(cat "$RUN/pid" 2>/dev/null) || return 1
+    [[ $pid && $(cat "/proc/$pid/comm" 2>/dev/null) == wayvnc ]] || return 1
+    echo "$pid"
+}
+
+off() {
+    local pid name
+    if pid=$(wayvnc_pid); then
+        kill "$pid" 2>/dev/null || true
+        for _ in {1..30}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    fi
+    name=$(cat "$RUN/output" 2>/dev/null || true)
+    # Only ever unplug a headless output that this script created
+    if [[ $name == HEADLESS-* ]] && outputs | grep -qx "$name"; then
+        swaymsg -q output "$name" unplug || die "could not remove $name"
+    fi
+    rm -rf "$RUN"
+}
+
+on() {
+    wayvnc_pid >/dev/null && { echo "Already on."; status; return; }
+    [[ $RES =~ ^[0-9]+x[0-9]+$ ]] || die "bad resolution: $RES"
+    local ip before name x pass pid layout focused o ox oy
+    ip=$(tailscale ip -4 2>/dev/null | head -n1) || true
+    [[ $ip ]] || die "no Tailscale IP, is tailscale up?"
+    IFS= read -rsp "Password for this share: " pass || true
+    echo
+    [[ $pass ]] || die "password can't be empty"
+    [[ $pass != [[:space:]]* && $pass != *[[:space:]] ]] || die "password can't start or end with a space"
+    (( $(printf %s "$pass" | wc -c) <= 63 )) || die "password too long (max 63 bytes)"   # macOS login limit
+    off    # clear leftovers if wayvnc died earlier
+
+    umask 077
+    mkdir -p "$RUN"
+    trap 'off' ERR
+
+    ssh-keygen -q -m pem -t rsa -N "" -f "$RUN/rsa.pem"
+    # allow_broken_crypto adds classic VNC passwords (only the first 8 characters
+    # count), needed when macOS connects with the old protocol version.
+    # relax_encryption enables the login macOS Screen Sharing uses;
+    # the traffic itself is encrypted by Tailscale.
+    cat > "$RUN/config" <<CONF
+enable_auth=true
+relax_encryption=true
+allow_broken_crypto=true
+username=$USER
+password=$pass
+rsa_private_key_file=$RUN/rsa.pem
+CONF
+
+    x=$(swaymsg -r -t get_outputs | jq '[.[] | select(.active) | .rect.x + .rect.width] | max // 0')
+    before=$(outputs)
+    layout=$(swaymsg -r -t get_outputs | jq -r '.[] | select(.active) | "\(.name) \(.rect.x) \(.rect.y)"')
+    focused=$(swaymsg -r -t get_outputs | jq -r '.[] | select(.focused) | .name')
+    swaymsg -q create_output
+    for _ in {1..20}; do
+        name=$(comm -13 <(echo "$before") <(outputs) | head -n1)
+        [[ $name ]] && break
+        sleep 0.1
+    done
+    [[ $name ]] || { off; die "sway did not create an output"; }
+    echo "$name" > "$RUN/output"
+    swaymsg -q output "$name" resolution "$RES" position "$x" 0
+    # Pin existing screens where they were (sway re-arranges auto-placed ones)
+    # and give focus back, since a new output grabs it.
+    while read -r o ox oy; do
+        swaymsg -q output "$o" position "$ox" "$oy"
+    done <<< "$layout"
+    [[ -z $focused ]] || swaymsg -q focus output "$focused"
+
+    local preload=()
+    [[ -f $FIX ]] && preload=("LD_PRELOAD=$FIX")
+    setsid env "${preload[@]}" wayvnc --render-cursor -L debug -C "$RUN/config" -S "$RUN/ctl" -o "$name" "$ip" "$PORT" \
+        > "$RUN/log" 2>&1 < /dev/null &
+    pid=$!
+    echo "$pid" > "$RUN/pid"
+    for _ in {1..30}; do
+        ss -Htln "src $ip and sport = :$PORT" | grep -q . && break
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    if ! wayvnc_pid >/dev/null || ! ss -Htln "src $ip and sport = :$PORT" | grep -q .; then
+        cat "$RUN/log" >&2
+        off
+        die "wayvnc failed to start"
+    fi
+    trap - ERR
+    echo "$ip:$PORT" > "$RUN/addr"
+    status
+}
+
+status() {
+    wayvnc_pid >/dev/null || { echo "Second screen is off."; return; }
+    echo "Second screen is on ($(<"$RUN/output"))."
+    echo "  Mac:      open vnc://$USER@$(<"$RUN/addr")"
+    echo "  User:     $USER"
+    echo "  Password: the one you entered"
+}
+
+case "${1:-}" in
+    on)     on ;;
+    off)    off; echo "Second screen is off." ;;
+    status) status ;;
+    *)      echo "usage: secondscreen on|off|status" >&2; exit 2 ;;
+esac

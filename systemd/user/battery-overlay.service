@@ -1,0 +1,10 @@
+[Unit]
+Description=Blinking red screen overlay when battery is low
+# Give up after repeated failures, e.g. once sway has exited.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=%h/.local/bin/battery-overlay
+Restart=on-failure
+RestartSec=5
