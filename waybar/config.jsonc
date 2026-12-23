@@ -1,0 +1,119 @@
+// Port of ~/.config/polybar/config.ini [bar/example]
+{
+    "layer": "top",
+    "position": "top",
+    "height": 32,
+    "spacing": 4,
+    "margin-top": 0,
+    "margin-bottom": 0,
+
+    "modules-left": [
+        "sway/workspaces",
+        "sway/window"
+    ],
+    "modules-right": [
+        "disk",
+        "pulseaudio",
+        "keyboard-state",
+        "memory",
+        "cpu",
+        "battery",
+        "custom/wlan",
+        "custom/eth",
+        "clock",
+        "tray"
+    ],
+
+    "sway/workspaces": {
+        "disable-scroll": true,
+        "all-outputs": true,
+        "format": "{name}",
+        "format-icons": {
+            "urgent": "!",
+            "focused": "",
+            "default": ""
+        }
+    },
+
+    "sway/window": {
+        "max-length": 60,
+        "format": "{}",
+        "all-outputs": true,
+        "offscreen-css": true
+    },
+
+    "disk": {
+        "interval": 25,
+        "path": "/",
+        "format": "/ {percentage_used}%",
+        "tooltip-format": "{path}: {used}/{total} ({percentage_used}%)"
+    },
+
+    "pulseaudio": {
+        "format": "VOL {volume}%",
+        "format-muted": "VOL muted",
+        "format-source": "MIC {volume}%",
+        "format-source-muted": "MIC muted",
+        "tooltip-format": "{desc}: {volume}%"
+    },
+
+    "keyboard-state": {
+        "numlock": false,
+        "capslock": false,
+        "format": "{layout}",
+        "tooltip-format": "Layout: {layout}"
+    },
+
+    "memory": {
+        "interval": 2,
+        "format": "RAM {percentage}%"
+    },
+
+    "cpu": {
+        "interval": 2,
+        "format": "CPU {usage}%"
+    },
+
+    "battery": {
+        "bat": "BAT0",
+        "adapter": "ADP1",
+        "interval": 5,
+        "states": {
+            "warning": 15,
+            "critical": 10
+        },
+        "format": "BAT {capacity}%",
+        "format-charging": "CHR {capacity}%",
+        "format-full": "FULL {capacity}%",
+        "format-warning": "LOW BAT {capacity}%",
+        "format-time": "{H}h {M}m",
+        "format-alt": "BAT {capacity}% [{time}] {power}W"
+    },
+
+    // SSID and IP are masked to first character + **** while OBS is running
+    "custom/wlan": {
+        "interval": 2,
+        "return-type": "json",
+        "escape": true,
+        "exec": "s=$(iwgetid -r wlan0); ip=$(ip -4 -o addr show wlan0 | awk '{sub(\"/.*\",\"\",$4); print $4; exit}'); q=$(awk '/wlan0:/{printf \"%d\", $3*100/70}' /proc/net/wireless); pgrep -x obs >/dev/null && o=true || o=false; jq -nc --arg s \"$s\" --arg ip \"$ip\" --arg q \"$q\" --argjson o $o 'if $s == \"\" then {text:\"wlan0 disconnected\", tooltip:\"wlan0 disconnected\", class:\"disconnected\"} else (if $o then $s[0:1]+\"****\" else $s end) as $n | (if $o and $ip != \"\" then $ip[0:1]+\"****\" else $ip end) as $ip | {text:\"wlan0 \\($n) \\($ip)\", tooltip:\"wlan0: \\($n) (\\($q)%) \\($ip)\", class:\"connected\"} end'"
+    },
+
+    // IP is masked to first character + **** while OBS is running
+    "custom/eth": {
+        "interval": 2,
+        "return-type": "json",
+        "escape": true,
+        "exec": "ip=$(ip -4 -o addr show enp5s0 | awk '{print $4; exit}'); pgrep -x obs >/dev/null && o=true || o=false; jq -nc --arg ip \"$ip\" --argjson o $o 'if $ip == \"\" then {text:\"enp5s0 disconnected\", tooltip:\"enp5s0 disconnected\", class:\"disconnected\"} elif $o then ($ip[0:1]+\"****\") as $m | {text:\"enp5s0 \\($m)\", tooltip:\"enp5s0: \\($m)\", class:\"connected\"} else {text:\"enp5s0 \\($ip | split(\"/\")[0])\", tooltip:\"enp5s0: \\($ip)\", class:\"connected\"} end'"
+    },
+
+    "clock": {
+        "interval": 1,
+        "format": "{:%H:%M}",
+        "format-alt": "{:%Y-%m-%d %H:%M:%S}",
+        "tooltip-format": "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>"
+    },
+
+    "tray": {
+        "spacing": 5
+    }
+}

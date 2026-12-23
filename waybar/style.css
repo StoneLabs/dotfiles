@@ -1,0 +1,198 @@
+/* Waybar theme derived from ~/Pictures/Wallpaper/wallpaper.jpg
+ *
+ * Three looks, switched automatically by the sway/window module which tags the
+ * whole bar (window#waybar) with a CSS class for the focused workspace:
+ *
+ *   SOLID DARK  (default) — an opaque app is on the workspace. Warm near-black
+ *               background, light rose text. Matches the mostly-dark apps.
+ *   SCRIM       (.kitty)  — a lone kitty terminal. kitty is itself transparent,
+ *               so instead of going fully solid the bar drops a 65% black scrim
+ *               so text stays readable while the wallpaper still glows through.
+ *   TRANSPARENT (.empty / .floating) — nothing but wallpaper worth showing. Bar
+ *               clears and text flips to dark crimson to read over the pale
+ *               wallpaper, with frosted-white module pills.
+ *
+ * NOTE: "split kitties" cannot be told apart from any other split layout in
+ * pure CSS — waybar only exposes the app_id class for a SINGLE window. See
+ * waybar-adaptive.sh (if installed) which drives the scrim for that case.
+ *
+ * Structure: dark base first, .kitty scrim, transparent overrides, then the
+ * shared crimson state rules last so they win in every mode.
+ */
+
+/* ---- dark palette (solid + scrim) ---- */
+@define-color dBg          #1E181A;
+@define-color dFg          #EAD7D7;
+@define-color dAccent      #E9B9B9;
+@define-color dInactive    #BEA1A1;
+@define-color dDisc        #7E6C6E;
+@define-color dPill        rgba(255, 255, 255, 0.05);
+@define-color dPillStrong  rgba(233, 185, 185, 0.15);
+@define-color dBorder      rgba(233, 185, 185, 0.13);
+
+/* ---- light palette (transparent over the wallpaper) ---- */
+@define-color lFg          #6E2F31;
+@define-color lAccent      #99494B;
+@define-color lInactive    #A9827C;
+@define-color lDisc        #9A726E;
+@define-color lPill        rgba(255, 245, 245, 0.66);
+@define-color lPillStrong  rgba(231, 173, 173, 0.62);
+@define-color lBorder      rgba(153, 73, 75, 0.16);
+
+/* ---- shared accents ---- */
+@define-color crimson      #99494B;   /* active workspace + urgent background */
+@define-color onCrimson    #FFF6F5;   /* text on crimson */
+@define-color pinkLine     #F48498;   /* solid-mode bottom accent (from original) */
+
+* {
+    font-family: "RobotoMono", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    min-height: 0;
+}
+
+button {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* =====================================================================
+ * BASE = SOLID DARK  (default — opaque apps on the workspace)
+ * ===================================================================== */
+window#waybar {
+    background-color: @dBg;
+    color: @dFg;
+    border-bottom: 3px solid @pinkLine;
+    transition: none;
+}
+
+#workspaces {
+    background-color: transparent;
+    border: none;
+    margin: 4px 4px;
+    padding: 0 2px;
+}
+#workspaces button {
+    padding: 0 8px;
+    margin: 2px 1px;
+    border-radius: 9px;
+    color: @dInactive;
+}
+#workspaces button:hover {
+    background-color: transparent;
+    color: @dFg;
+}
+
+#window {
+    padding: 0 10px;
+    color: @dFg;
+}
+
+#disk,
+#pulseaudio,
+#keyboard-state,
+#memory,
+#cpu,
+#battery,
+#network, #custom-wlan, #custom-eth,
+#clock,
+#tray {
+    background-color: transparent;
+    color: @dAccent;
+    padding: 0 10px;
+    margin: 4px 2px;
+}
+#clock {
+    color: @dFg;
+    font-weight: bold;
+}
+#network.disconnected, #custom-wlan.disconnected, #custom-eth.disconnected {
+    color: @dDisc;
+}
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+
+/* =====================================================================
+ * SCRIM  (.kitty) — lone transparent terminal: 65% black behind the bar,
+ * dark-theme text kept.
+ * ===================================================================== */
+window#waybar.kitty {
+    background-color: rgba(0, 0, 0, 0.8);
+    border-bottom: none;
+}
+
+/* =====================================================================
+ * TRANSPARENT MODE  (.empty / .floating)
+ * Bar clears to show the wallpaper; text goes dark crimson and modules
+ * get frosted-white pills so they stay legible on the pale image.
+ * ===================================================================== */
+window#waybar.empty,
+window#waybar.floating {
+    background-color: transparent;
+    color: @lFg;
+    border-bottom: none;
+}
+
+window#waybar.empty #workspaces,
+window#waybar.floating #workspaces {
+    background-color: @lPill;
+    border: 1px solid @lBorder;
+}
+window#waybar.empty #workspaces button,
+window#waybar.floating #workspaces button {
+    color: @lInactive;
+}
+window#waybar.empty #workspaces button:hover,
+window#waybar.floating #workspaces button:hover {
+    background-color: @lPillStrong;
+    color: @lFg;
+}
+
+window#waybar.empty #window,
+window#waybar.floating #window {
+    color: @lAccent;
+}
+
+window#waybar.empty #disk,     window#waybar.empty #pulseaudio, window#waybar.empty #keyboard-state,
+window#waybar.empty #memory,   window#waybar.empty #cpu,        window#waybar.empty #battery,
+window#waybar.empty #network, window#waybar.empty #custom-wlan, window#waybar.empty #custom-eth,  window#waybar.empty #tray,
+window#waybar.floating #disk,    window#waybar.floating #pulseaudio, window#waybar.floating #keyboard-state,
+window#waybar.floating #memory,  window#waybar.floating #cpu,        window#waybar.floating #battery,
+window#waybar.floating #network, window#waybar.floating #custom-wlan, window#waybar.floating #custom-eth, window#waybar.floating #tray {
+    background-color: @lPill;
+    color: @lAccent;
+}
+window#waybar.empty #clock,
+window#waybar.floating #clock {
+    background-color: @lPillStrong;
+    color: @lFg;
+}
+window#waybar.empty #network.disconnected, window#waybar.empty #custom-wlan.disconnected, window#waybar.empty #custom-eth.disconnected,
+window#waybar.floating #network.disconnected, window#waybar.floating #custom-wlan.disconnected, window#waybar.floating #custom-eth.disconnected {
+    color: @lDisc;
+}
+
+/* =====================================================================
+ * SHARED STATE  (last, so it wins in every mode)
+ * ===================================================================== */
+window#waybar #workspaces button.active,
+window#waybar #workspaces button.focused {
+    background-color: @crimson;
+    color: @onCrimson;
+    box-shadow: none;
+    font-weight: bold;
+}
+window#waybar #workspaces button.urgent {
+    background-color: @crimson;
+    color: @onCrimson;
+}
+window#waybar #battery.warning,
+window#waybar #battery.critical {
+    background-color: @crimson;
+    color: @onCrimson;
+}
+window#waybar #tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+    background-color: @crimson;
+}

@@ -1,0 +1,260 @@
+# Port of ~/.config/i3/config for Wayland / sway
+
+set $mod Mod4
+
+# theme colors (from i3)
+set $grey                #334455
+set $magenta             #ddbbcc
+set $blue                #557788
+set $cyan                #22ddcc
+set $black               #334455
+set $white               #aacccc
+set $yellow              #dd9933
+set $red                 #aa5566
+set $green               #779988
+
+set $bg-color            #445588
+set $inactive-bg-color   #223344
+set $text-color          #bbdddd
+set $inactive-text-color #99aabb
+set $urgent-bg-color     #ee3355
+
+# class                 border              background         text                 indicator
+client.focused          $bg-color           $bg-color          $white               $bg-color
+client.unfocused        $inactive-bg-color  $inactive-bg-color $inactive-text-color $bg-color
+client.focused_inactive $inactive-bg-color  $inactive-bg-color $inactive-text-color $bg-color
+client.urgent           $urgent-bg-color    $urgent-bg-color   $text-color          $bg-color
+client.background       $bg-color
+
+default_border none
+default_floating_border normal
+
+for_window [class="^.*"] border none
+for_window [app_id="^.*"] border none
+for_window [class="^kitty"] border pixel 1
+for_window [app_id="^kitty$"] border pixel 1
+bindsym $mod+b border toggle
+
+# Force all dialogs and popups to float
+for_window [window_type="dialog"] floating enable
+for_window [window_type="menu"] floating enable
+for_window [window_role="pop-up"] floating enable focus
+for_window [window_role="bubble"] floating enable
+for_window [window_role="task_dialog"] floating enable
+for_window [window_role="Preferences"] floating enable
+
+# Catch-all for common browser/application file picker dialogs
+for_window [title="(?:Open|Save) (?:File|Folder|As)"] floating enable
+
+
+# for_window [class="L&L Adventures"] move container to workspace number 3
+for_window [class="^kanjinator.*"] floating enable
+for_window [class="^kanjitomo-reader.*"] floating enable
+for_window [class="^kanjitomo-reader.*"] border none
+
+# i3-gaps (sway has native smart_gaps / smart_borders)
+# smart_borders off
+smart_gaps on
+gaps inner 0
+gaps outer 0
+
+font pango:DejaVu Sans Mono 8
+
+for_window [window_type="tooltip"] opacity 0.75
+for_window [class="Waybar"] opacity 1.0
+for_window [class="scrot"] opacity 1.0
+for_window [class="firefox"] opacity 1.0
+
+# Autostart (i3 dex autostart skipped — dex not installed)
+# Lock: i3 used xss-lock + i3lock; install swaylock + swayidle for equivalent
+# exec swayidle -w timeout 300 'swaylock -f -c 000000' before-sleep 'swaylock -f -c 000000'
+
+# feh used relative path from $HOME; sway needs absolute path + reload hook
+set $wallpaper /home/stone/Pictures/Wallpaper/wallpaper.jpg
+output * background ~/Pictures/Wallpaper/wallpaper.jpg fill
+
+exec_always killall waybar; sleep 1; waybar
+
+# Notification deamon
+exec_always mako
+
+exec nm-applet --indicator
+exec blueman-applet
+exec fcitx5
+
+bindsym XF86AudioRaiseVolume exec pactl set-sink-volume @DEFAULT_SINK@ +2%
+bindsym XF86AudioLowerVolume exec pactl set-sink-volume @DEFAULT_SINK@ -2%
+bindsym XF86AudioMute exec pactl set-sink-mute @DEFAULT_SINK@ toggle
+bindsym XF86AudioMicMute exec pactl set-source-mute @DEFAULT_SOURCE@ toggle
+
+bindsym XF86MonBrightnessUp exec brightnessctl s 1000+
+bindsym XF86MonBrightnessDown exec brightnessctl s 1000-
+
+floating_modifier $mod normal
+
+bindsym $mod+Return exec kitty --single-instance
+bindsym $mod+Shift+Return exec kitty --class floating-kitty
+
+for_window [class="floating-kitty"] floating enable
+for_window [app_id="floating-kitty"] floating enable
+for_window [class="floating-kitty"] resize set 900 400
+for_window [app_id="floating-kitty"] resize set 900 400
+for_window [class="floating-kitty"] move position center
+for_window [app_id="floating-kitty"] move position center
+for_window [class="floating-kitty"] border pixel 0
+for_window [app_id="floating-kitty"] border pixel 0
+
+
+# Resize + re-center the FOCUSED window to one of three presets.
+# "floating enable" runs first so this works even if the window
+# is currently tiled — resize/move position only behave as absolute
+# pixel placement on floating windows.
+bindsym $mod+apostrophe floating enable; resize set 1200 600; move position center
+bindsym $mod+Shift+backslash floating enable; resize set 1600 800; move position center
+bindsym $mod+backslash    floating enable; resize set 900 400;  move position center
+
+
+bindsym $mod+Shift+q kill
+
+bindsym $mod+d exec --no-startup-id rofi -combi-modi window#drun#ssh -theme solarized -show combi -ircon-theme "Papirus" -show-icons
+bindsym $mod+c exec --no-startup-id rofi -show calc -modi calc -theme solarized
+bindsym $mod+g exec --no-startup-id bash -c 'grim -g "$(slurp)" - | wl-copy'
+
+# Low battery overlay (~/.local/bin/battery-overlay)
+exec systemctl --user import-environment WAYLAND_DISPLAY && systemctl --user restart battery-overlay
+
+# bindsym $mod+k exec java -jar /opt/kanjinator/kanjinator-0.2.4.jar
+
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+
+bindsym $mod+h focus left
+bindsym $mod+j focus down
+bindsym $mod+k focus up
+bindsym $mod+l focus right
+
+bindsym $mod+Shift+h move left
+bindsym $mod+Shift+j move down
+bindsym $mod+Shift+k move up
+bindsym $mod+Shift+l move right
+bindsym $mod+Shift+semicolon move right
+
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+# bindsym $mod+h splith
+bindsym $mod+v splitv
+
+bindsym $mod+f fullscreen toggle
+
+bindsym $mod+s layout stacking
+bindsym $mod+w layout tabbed
+bindsym $mod+e layout toggle split
+
+bindsym $mod+Shift+space floating toggle
+bindsym $mod+space focus mode_toggle
+bindsym $mod+a focus parent
+
+set $ws1 "1"
+set $ws2 "2"
+set $ws3 "3"
+set $ws4 "4"
+set $ws5 "5"
+set $ws6 "6"
+set $ws7 "7"
+set $ws8 "8"
+set $ws9 "9"
+set $ws10 "10"
+set $ws11 "11"
+set $ws12 "12"
+set $ws13 "13"
+set $ws14 "14"
+set $ws15 "15"
+set $ws16 "16"
+set $ws17 "17"
+set $ws18 "18"
+set $ws19 "19"
+set $ws20 "20"
+
+bindsym $mod+1 workspace number $ws1
+bindsym $mod+2 workspace number $ws2
+bindsym $mod+3 workspace number $ws3
+bindsym $mod+4 workspace number $ws4
+bindsym $mod+5 workspace number $ws5
+bindsym $mod+6 workspace number $ws6
+bindsym $mod+7 workspace number $ws7
+bindsym $mod+8 workspace number $ws8
+bindsym $mod+9 workspace number $ws9
+bindsym $mod+0 workspace number $ws10
+bindsym $mod+F1 workspace number $ws11
+bindsym $mod+F2 workspace number $ws12
+bindsym $mod+F3 workspace number $ws13
+bindsym $mod+F4 workspace number $ws14
+bindsym $mod+F5 workspace number $ws15
+bindsym $mod+F6 workspace number $ws16
+bindsym $mod+F7 workspace number $ws17
+bindsym $mod+F8 workspace number $ws18
+bindsym $mod+F9 workspace number $ws19
+bindsym $mod+F10 workspace number $ws20
+
+bindsym $mod+Shift+1 move container to workspace number $ws1
+bindsym $mod+Shift+2 move container to workspace number $ws2
+bindsym $mod+Shift+3 move container to workspace number $ws3
+bindsym $mod+Shift+4 move container to workspace number $ws4
+bindsym $mod+Shift+5 move container to workspace number $ws5
+bindsym $mod+Shift+6 move container to workspace number $ws6
+bindsym $mod+Shift+7 move container to workspace number $ws7
+bindsym $mod+Shift+8 move container to workspace number $ws8
+bindsym $mod+Shift+9 move container to workspace number $ws9
+bindsym $mod+Shift+0 move container to workspace number $ws10
+bindsym $mod+Shift+F1 move container to workspace number $ws11
+bindsym $mod+Shift+F2 move container to workspace number $ws12
+bindsym $mod+Shift+F3 move container to workspace number $ws13
+bindsym $mod+Shift+F4 move container to workspace number $ws14
+bindsym $mod+Shift+F5 move container to workspace number $ws15
+bindsym $mod+Shift+F6 move container to workspace number $ws16
+bindsym $mod+Shift+F7 move container to workspace number $ws17
+bindsym $mod+Shift+F8 move container to workspace number $ws18
+bindsym $mod+Shift+F9 move container to workspace number $ws19
+bindsym $mod+Shift+F10 move container to workspace number $ws20
+
+# Focus the other screen (cursor follows; no windows move)
+bindsym $mod+bracketleft focus output left
+bindsym $mod+bracketright focus output right
+
+# Move the current workspace to another screen
+bindsym $mod+Shift+bracketleft move workspace to output left
+bindsym $mod+Shift+bracketright move workspace to output right
+
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+r reload
+bindsym $mod+Shift+e exec swaynag -t warning -m 'You pressed the exit shortcut. Do you really want to exit sway? This will end your Wayland session.' -B 'Yes, exit sway' 'swaymsg exit'
+
+mode "resize" {
+    bindsym j resize shrink width 10px
+    bindsym k resize grow height 10px
+    bindsym l resize shrink height 10px
+    bindsym semicolon resize grow width 10px
+
+    bindsym Left resize shrink width 10px
+    bindsym Down resize grow height 10px
+    bindsym Up resize shrink height 10px
+    bindsym Right resize grow width 10px
+
+    bindsym Return mode "default"
+    bindsym Escape mode "default"
+    bindsym $mod+r mode "default"
+}
+
+bindsym $mod+r mode "resize"
+
+input "type:touchpad" {
+    natural_scroll enabled
+}
+
+include /etc/sway/config.d/*
+
