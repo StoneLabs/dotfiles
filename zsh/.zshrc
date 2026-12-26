@@ -110,6 +110,7 @@ alias cat=bat
 alias icat="kitten icat"
 alias ls=eza
 alias n=nvim
+alias nvim-streammode="NVIM_PRIVATE=1 nvim"
 alias r=ranger
 alias ftpdhere="python -m pyftpdlib"
 
