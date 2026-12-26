@@ -90,6 +90,9 @@ bindsym XF86AudioMicMute exec pactl set-source-mute @DEFAULT_SOURCE@ toggle
 bindsym XF86MonBrightnessUp exec brightnessctl s 1000+
 bindsym XF86MonBrightnessDown exec brightnessctl s 1000-
 
+# ThinkPad star key (Fn+F12): switch OBS to the BRB scene
+bindsym XF86Favorites exec ~/.local/bin/obs-scene "BRB"
+
 floating_modifier $mod normal
 
 bindsym $mod+Return exec kitty --single-instance

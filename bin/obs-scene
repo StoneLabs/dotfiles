@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""obs-scene NAME: switch the running OBS to scene NAME.
+
+In Studio Mode only Program changes; Preview is kept as it was.
+
+Uses OBS's WebSocket server (Tools > WebSocket Server Settings > Enable).
+Port and password are read from OBS's own config, nothing is stored here.
+"""
+import base64
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+import websocket  # python-websocket-client
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                      "obs-studio/plugin_config/obs-websocket/config.json")
+
+
+def notify(title, body, *options):
+    try:
+        subprocess.run(["notify-send", "-a", "OBS", *options, title, body], check=False, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def fail(msg):
+    print(f"obs-scene: {msg}", file=sys.stderr)
+    notify("OBS scene NOT switched", msg, "-u", "critical")
+    sys.exit(1)
+
+
+def sha(text):
+    return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+
+def request(ws, kind, **data):
+    """Send one request; return (ok, response data or error text)."""
+    ws.send(json.dumps({"op": 6, "d": {"requestType": kind, "requestId": "1", "requestData": data}}))
+    reply = json.loads(ws.recv())["d"]
+    status = reply["requestStatus"]
+    if status["result"]:
+        return True, reply.get("responseData") or {}
+    return False, status.get("comment") or f"OBS error {status['code']}"
+
+
+def keep_preview(ws, preview):
+    """OBS can swap Preview and Program when a transition ends; undo that at once."""
+    limit = time.monotonic() + 30
+    done = None
+    while time.monotonic() < limit:
+        ok, now = request(ws, "GetCurrentPreviewScene")
+        if not ok:
+            return  # Studio Mode was turned off meanwhile
+        if now["sceneName"] != preview:
+            request(ws, "SetCurrentPreviewScene", sceneName=preview)
+            return
+        ok, cursor = request(ws, "GetCurrentSceneTransitionCursor")
+        if ok and cursor["transitionCursor"] < 1:
+            done = None
+        elif done is None:
+            done = time.monotonic()
+        elif time.monotonic() - done > 0.3:
+            return  # transition over and nothing was swapped
+        time.sleep(0.005)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: obs-scene NAME")
+    scene = sys.argv[1]
+    try:
+        with open(CONFIG) as f:
+            cfg = json.load(f)
+        ws = websocket.create_connection(f"ws://127.0.0.1:{cfg['server_port']}", timeout=3)
+    except ConnectionRefusedError:
+        fail("OBS is not running, or its WebSocket server is off")
+    try:
+        ident = {"rpcVersion": 1, "eventSubscriptions": 0}
+        auth = json.loads(ws.recv())["d"].get("authentication")
+        if auth:
+            ident["authentication"] = sha(sha(cfg["server_password"] + auth["salt"]) + auth["challenge"])
+        ws.send(json.dumps({"op": 1, "d": ident}))
+        reply = ws.recv()
+        if not reply or json.loads(reply)["op"] != 2:
+            fail("OBS rejected the login")
+        in_studio, before = request(ws, "GetCurrentPreviewScene")  # fails outside Studio Mode
+        ok, error = request(ws, "SetCurrentProgramScene", sceneName=scene)
+        if not ok:
+            fail(error)
+        notify("OBS scene switched", f"Now showing: {scene}", "-i", "com.obsproject.Studio")
+        if in_studio:
+            keep_preview(ws, before["sceneName"])
+    finally:
+        ws.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # always tell the user the scene did not change
+        fail(f"{type(e).__name__}: {e}")
